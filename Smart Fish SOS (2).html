@@ -1,0 +1,532 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Smart Fish SOS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one tall 3D stage up top, view/wire toggles under it, then a simulator card beside a part-info card. */
+:root{
+  --bg:#eef2f4; --surface:#ffffff; --fg:#10242c; --muted:#536973; --line:#cfd9de;
+  --accent:#0b7f8c; --accent-soft:rgba(11,127,140,.12); --alert:#d6342f; --ok:#23904f;
+  --stage1:#e3edf1; --stage2:#c5d5dc; --desk:#d3dde2; --grid:#9fb3bc;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+:root{--muted:#526873}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1a20; --surface:#16252d; --fg:#e2eef2; --muted:#8fa6b0; --line:#263a44;
+  --accent:#4cc9c0; --accent-soft:rgba(76,201,192,.14); --alert:#ff6b64; --ok:#4fd18b;
+  --stage1:#1c303a; --stage2:#0e1a20; --desk:#34434e; --grid:#4a5e6a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1a20; --surface:#16252d; --fg:#e2eef2; --muted:#8fa6b0; --line:#263a44;
+  --accent:#4cc9c0; --accent-soft:rgba(76,201,192,.14); --alert:#ff6b64; --ok:#4fd18b;
+  --stage1:#1c303a; --stage2:#0e1a20; --desk:#34434e; --grid:#4a5e6a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.1;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.sub{margin:6px 0 0;color:var(--muted);font-size:.9rem;max-width:62ch}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:.85rem;font-weight:500}
+.chip .dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.chip.bad{border-color:var(--alert);color:var(--alert)}
+.chip.bad .dot{background:var(--alert);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.stage{position:relative;height:clamp(420px,68vh,660px);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  background:linear-gradient(180deg,var(--stage1),var(--stage2))}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--fg);
+  font:500 11px/1 var(--mono);padding:4px 7px;border-radius:5px;white-space:nowrap;opacity:.94}
+.lab.on{border-color:var(--accent);color:var(--accent)}
+.hint{position:absolute;left:12px;bottom:10px;font:400 11px var(--mono);color:var(--muted);pointer-events:none;max-width:calc(100% - 24px)}
+#nogl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp>b{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+button{font:500 .82rem var(--sans);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+button[aria-pressed="false"] .sw{opacity:.3}
+.sw{width:18px;height:4px;border-radius:2px;display:inline-block}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.card h2,.card h3{margin:0 0 4px;font-size:1.02rem;font-weight:600}
+.tag{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.card p{margin:8px 0 0;color:var(--muted);font-size:.9rem}
+.row{display:flex;flex-direction:column;gap:4px;margin-top:14px}
+.row label{display:flex;justify-content:space-between;font-size:.88rem;font-weight:500}
+.row output{font-family:var(--mono);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btns .go{background:var(--alert);border-color:var(--alert);color:#fff}
+.limits{font:400 12px var(--mono);color:var(--muted);margin-top:12px}
+dl.pins{margin:12px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font:400 12.5px var(--mono)}
+dl.pins dt{color:var(--fg);font-weight:500}
+dl.pins dd{margin:0;color:var(--muted)}
+.parts{display:flex;flex-wrap:wrap;gap:6px}
+.parts button[aria-pressed="true"]{color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.chip.bad .dot{animation:none}}
+</style>
+
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1>Smart Fish SOS</h1>
+      <p class="sub">3D wiring model of the aquarium monitor: DS18B20 and pH probes into an Arduino Uno, with an OLED, a buzzer and an ESP8266 that pushes readings to a phone.</p>
+    </div>
+    <div class="chip" id="chip"><span class="dot"></span><span id="chipText">All readings in range</span></div>
+  </header>
+
+  <section class="stage" id="stage" aria-label="Interactive 3D model of the Smart Fish SOS wiring">
+    <canvas id="gl" role="img" aria-label="3D scene: water tank, probes, breadboard, Arduino Uno, OLED, buzzer, ESP8266 and phone"></canvas>
+    <div id="labels"></div>
+    <div class="hint">Drag to orbit · scroll or pinch to zoom · tap a part</div>
+    <div id="nogl" hidden>This device could not start 3D graphics. Try a different browser.</div>
+  </section>
+
+  <div class="bar">
+    <div class="grp" id="views"><b>View</b>
+      <button data-view="overview">Overview</button><button data-view="top">Top-down</button><button data-view="tank">Tank</button><button data-view="elec">Electronics</button>
+    </div>
+    <div class="grp" id="layers"><b>Wires</b>
+      <button data-layer="vcc" aria-pressed="true"><span class="sw" style="background:#d62828"></span>VCC</button>
+      <button data-layer="gnd" aria-pressed="true"><span class="sw" style="background:#2a2d31"></span>GND</button>
+      <button data-layer="sig" aria-pressed="true"><span class="sw" style="background:#f2c200"></span>Signal</button>
+      <button data-layer="com" aria-pressed="true"><span class="sw" style="background:#2a6fdb"></span>Serial / I²C</button>
+      <button data-layer="cab" aria-pressed="true"><span class="sw" style="background:#1aa6a6"></span>Probe cables</button>
+    </div>
+    <div class="grp"><b>Scene</b>
+      <button id="tLabels" aria-pressed="true">Labels</button>
+      <button id="tSpin" aria-pressed="true">Auto-rotate</button>
+      <button id="tSound" aria-pressed="false">Buzzer sound</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="simH">
+      <span class="tag">Simulator</span>
+      <h2 id="simH">What the tank reports</h2>
+      <p>Move a reading out of range to see the OLED, buzzer, phone alert and the fish react.</p>
+      <div class="row"><label for="rt">Water temperature <output id="ot">26.0 °C</output></label><input id="rt" type="range" min="18" max="34" step="0.1" value="26"></div>
+      <div class="row"><label for="rp">pH <output id="op">7.2</output></label><input id="rp" type="range" min="5" max="9" step="0.1" value="7.2"></div>
+      <div class="btns"><button id="bOk">Normal tank</button><button id="bSos" class="go">Trigger SOS</button></div>
+      <div class="limits">Example limits: 24–28 °C, pH 6.5–8.0. Set your own in the Uno firmware.</div>
+    </section>
+    <section class="card" id="info" aria-live="polite"></section>
+  </div>
+
+  <div class="grp parts" id="parts"><b>Parts</b></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var stage=$('#stage'),canvas=$('#gl'),labelsEl=$('#labels');
+
+/* ---------- part catalogue (info card, labels, camera focus) ---------- */
+var PARTS=[
+ {id:'tank',short:'Water tank',name:'Water Tank',tag:'Aquarium',focus:[-14,4,6,24],
+  text:'Holds the fish and both probes. Only the probe tips sit in the water; every other part stays dry on the bench.',
+  pins:[['Probes','DS18B20 and pH']]},
+ {id:'temp',short:'DS18B20',name:'DS18B20 Probe',tag:'Temperature sensor',focus:[-16,5,5,20],
+  text:'Waterproof 1-Wire temperature probe, about ±0.5 °C. It needs a 4.7 kΩ pull-up between DATA and VCC, which sits on the breadboard.',
+  pins:[['VCC (red)','5V rail'],['GND (black)','GND rail'],['DATA (yellow)','Uno D2']]},
+ {id:'ph',short:'pH probe',name:'pH Probe',tag:'Analog sensor',focus:[-10,5,8,20],
+  text:'Glass-electrode probe in a protective tube. Its signal board turns the probe voltage into 0–5 V for the Uno to read.',
+  pins:[['VCC','5V rail'],['GND','GND rail'],['SIGNAL','Uno A0']]},
+ {id:'bb',short:'Breadboard',name:'Breadboard',tag:'Power distribution',focus:[-8,1,-5,16],
+  text:'Shares the 5 V and GND rails between both sensors and holds the pull-up resistor for the DS18B20.',
+  pins:[['+ rail','← Uno 5V'],['− rail','← Uno GND'],['Row 1','DS18B20 data → D2'],['Row 2','pH signal → A0']]},
+ {id:'ard',short:'Arduino Uno',name:'Arduino Uno',tag:'Microcontroller',focus:[1,1,0,18],
+  text:'Reads both sensors, compares them with the safe limits, drives the OLED and buzzer, and sends readings to the ESP8266 over serial.',
+  pins:[['D2','DS18B20 data'],['A0','pH signal'],['A4 / A5','OLED SDA / SCL'],['D8','Buzzer +'],['D10 / D11','ESP8266 TX / RX'],['5V, 3V3, GND','Power to modules']]},
+ {id:'oled',short:'OLED',name:'OLED Display',tag:'I²C, 0.96 in',focus:[5,2,-6,13],
+  text:'Shows temperature, pH and status at the tank. It inverts and flashes when an alert is active. Default I²C address is 0x3C.',
+  pins:[['GND','Uno GND'],['VCC','Uno 5V'],['SCL','Uno A5'],['SDA','Uno A4']]},
+ {id:'buz',short:'Buzzer',name:'Buzzer',tag:'Local alarm',focus:[0,1,-7,12],
+  text:'Sounds when a reading leaves the safe range, so someone nearby hears the alert even without the app.',
+  pins:[['+','Uno D8'],['−','Uno GND']]},
+ {id:'esp',short:'ESP8266',name:'ESP8266 Wi-Fi Module',tag:'Wi-Fi bridge',focus:[11,1,0,15],
+  text:'Receives readings over serial and forwards them to the mobile app. It runs at 3.3 V, so put a voltage divider between the Uno TX (D11) and the ESP8266 RX.',
+  pins:[['3V3','Uno 3V3'],['GND','Uno GND'],['RX','Uno D11 (through divider)'],['TX','Uno D10']]},
+ {id:'phone',short:'Mobile app',name:'Mobile App',tag:'Remote alerts',focus:[17,4,-0.5,15],
+  text:'Shows live readings and raises a push alert when the SOS triggers.',
+  pins:[['Link','Wi-Fi from the ESP8266']]},
+ {id:'psu',short:'5V 2A supply',name:'Power Supply Unit',tag:'5 V, 2 A',focus:[6,1,9,14],
+  text:'Feeds the Uno 5 V pin. The Uno then powers the sensors and display from its rails.',
+  pins:[['5V','Uno 5V'],['GND','Uno GND']]}
+];
+
+/* ---------- renderer ---------- */
+var renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});}
+catch(e){$('#nogl').hidden=false;return;}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+var scene=new THREE.Scene();
+var camera=new THREE.PerspectiveCamera(38,1,0.1,400);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8899a6,0.7));
+var sun=new THREE.DirectionalLight(0xffffff,0.75);
+sun.position.set(14,30,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+var sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=28;sc.bottom=-28;sc.near=1;sc.far=100;sun.shadow.bias=-0.0006;
+scene.add(sun);
+
+/* ---------- helpers ---------- */
+function V(x,y,z){return new THREE.Vector3(x,y,z)}
+function mat(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.1},o||{}))}
+function B(w,h,d){return new THREE.BoxGeometry(w,h,d)}
+function C(rt,rb,h,s){return new THREE.CylinderGeometry(rt,rb,h,s||20)}
+function add(parent,geo,m,x,y,z,noShadow){var me=new THREE.Mesh(geo,m);me.position.set(x||0,y||0,z||0);me.castShadow=!noShadow;me.receiveShadow=true;parent.add(me);return me}
+var parts={},pickables=[];
+function part(id,x,y,z){var g=new THREE.Group();g.position.set(x,y,z);g.userData.part=id;scene.add(g);parts[id]=g;pickables.push(g);return g}
+function canvasTex(w,h){var c=document.createElement('canvas');c.width=w;c.height=h;var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return{c:c,g:c.getContext('2d'),t:t}}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function peg(parent,x,z,color,top){var h=.4;add(parent,C(.16,.16,h,10),mat(color,{roughness:.4}),x,(top||.8)+h/2,z)}
+var MONO='"IBM Plex Mono",ui-monospace,Menlo,monospace';
+
+/* ---------- desk + grid (theme aware) ---------- */
+var deskMat=mat(0xd3dde2,{roughness:.9,metalness:0});
+var desk=add(scene,B(52,.4,32),deskMat,-0.5,-.2,.5,true);
+var grid=null;
+var shadowCatcher=new THREE.Mesh(new THREE.PlaneGeometry(52,32),new THREE.ShadowMaterial({opacity:.22}));
+shadowCatcher.rotation.x=-Math.PI/2;shadowCatcher.position.set(-0.5,.02,.5);shadowCatcher.receiveShadow=true;scene.add(shadowCatcher);
+function applyTheme(){
+  var cs=getComputedStyle(stage);
+  deskMat.color.set(cs.getPropertyValue('--desk').trim()||'#d3dde2');
+  if(grid){scene.remove(grid);grid.geometry.dispose();}
+  var gc=cs.getPropertyValue('--grid').trim()||'#9fb3bc';
+  grid=new THREE.GridHelper(48,24,gc,gc);grid.material.transparent=true;grid.material.opacity=.5;grid.position.set(-0.5,.03,.5);scene.add(grid);
+}
+applyTheme();
+try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);}catch(e){}
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+/* ---------- Arduino Uno ---------- */
+var ard=part('ard',0,0,0);
+add(ard,B(6.86,.16,5.34),mat(0x1273a6,{roughness:.45}),0,.6,0);
+[[-3,-2.3],[3,-2.3],[-3,2.3],[3,2.3]].forEach(function(p){add(ard,C(.18,.18,.5,8),mat(0x9aa3aa,{metalness:.7}),p[0],.25,p[1])});
+add(ard,B(1.7,1.1,1.25),mat(0xb8bec4,{metalness:.8,roughness:.3}),-2.75,1.23,-1.1);
+add(ard,B(1.5,1.2,1.0),mat(0x16181b),-2.75,1.28,1.6);
+add(ard,B(3.2,.4,.85),mat(0x14161a),.9,.88,.3);
+add(ard,C(.26,.26,.28,16),mat(0xd83a3a),-1.2,.82,-1.9);
+add(ard,C(.38,.38,.7,16),mat(0xc9ced3,{metalness:.7,roughness:.35}),-1.5,1.03,1.5);
+add(ard,C(.38,.38,.7,16),mat(0xc9ced3,{metalness:.7,roughness:.35}),-.7,1.03,1.5);
+add(ard,B(.9,.25,.4),mat(0xb9bec3,{metalness:.8,roughness:.3}),2.4,.82,1.0);
+[[-2.0,-2.4,2.5],[1.4,-2.4,3.3],[-.2,2.4,2.1],[2.2,2.4,2.4]].forEach(function(h){add(ard,B(h[2],.85,.3),mat(0x111316),h[0],1.105,h[1])});
+var ardLabel=canvasTex(512,160);
+(function(){var g=ardLabel.g;g.clearRect(0,0,512,160);g.fillStyle='#fff';g.font='700 46px '+MONO;g.textAlign='left';g.fillText('ARDUINO',20,64);g.font='500 40px '+MONO;g.fillText('UNO',20,118);
+ g.strokeStyle='#fff';g.lineWidth=9;g.beginPath();g.arc(390,80,34,0,6.283);g.stroke();g.beginPath();g.arc(450,80,34,0,6.283);g.stroke();ardLabel.t.needsUpdate=true})();
+var ardLab=new THREE.Mesh(new THREE.PlaneGeometry(2.8,.875),new THREE.MeshBasicMaterial({map:ardLabel.t,transparent:true}));
+ardLab.rotation.x=-Math.PI/2;ardLab.position.set(.6,.69,1.3);ard.add(ardLab);
+function A(x,z){return V(x,1.55,z)}
+var ap={d2:A(2.0,-2.4),d8:A(-1.0,-2.4),d10:A(-1.8,-2.4),d11:A(-2.2,-2.4),v33:A(-1.0,2.4),v5:A(-.6,2.4),g1:A(-.2,2.4),g2:A(.2,2.4),a0:A(1.2,2.4),a4:A(2.8,2.4),a5:A(3.2,2.4)};
+
+/* ---------- Breadboard ---------- */
+var bb=part('bb',-8,0,-5);
+var bbTex=canvasTex(830,550);
+(function(){var g=bbTex.g;g.fillStyle='#ece8dd';g.fillRect(0,0,830,550);
+ g.fillStyle='#d9d4c6';g.fillRect(0,262,830,26);
+ g.strokeStyle='#d33';g.lineWidth=3;g.beginPath();g.moveTo(30,30);g.lineTo(800,30);g.moveTo(30,520);g.lineTo(800,520);g.stroke();
+ g.strokeStyle='#36c';g.beginPath();g.moveTo(30,100);g.lineTo(800,100);g.moveTo(30,450);g.lineTo(800,450);g.stroke();
+ g.fillStyle='#4a4a46';
+ function row(y){for(var i=0;i<30;i++){g.fillRect(48+i*25.4,y,9,9)}}
+ [50,76,466,492].forEach(row);
+ for(var r=0;r<5;r++){row(130+r*24);row(318+r*24)}
+ bbTex.t.needsUpdate=true})();
+var bbMats=[];for(var i=0;i<6;i++)bbMats.push(mat(0xece8dd,{roughness:.7}));
+bbMats[2]=new THREE.MeshStandardMaterial({map:bbTex.t,roughness:.7,metalness:0});
+var bbMesh=new THREE.Mesh(B(8.3,.8,5.5),bbMats);bbMesh.position.y=.4;bbMesh.castShadow=true;bbMesh.receiveShadow=true;bb.add(bbMesh);
+peg(bb,1.2,2.0,0xd62828);peg(bb,2.2,2.45,0x2b2d31);peg(bb,-.9,.5,0xf2c200);peg(bb,-2.4,.5,0xf2c200);
+(function(){var r=add(bb,C(.12,.12,1.2,10),mat(0xd8b98a),.2,.95,1.1);r.rotation.z=Math.PI/2;
+ [[-.35,0xf2c200],[-.05,0x7a3fa0],[.25,0xd33]].forEach(function(b){var ring=add(bb,C(.135,.135,.08,10),mat(b[1]),.2+b[0],.95,1.1);ring.rotation.z=Math.PI/2});})();
+var bbA={vcc:V(-6.8,1.2,-3.0),gnd:V(-5.8,1.2,-2.55),t:V(-8.9,1.2,-4.5),ph:V(-10.4,1.2,-4.5)};
+
+/* ---------- Water tank ---------- */
+var tank=part('tank',-14,0,6);
+add(tank,B(13.4,.4,9.4),mat(0x2c3640,{roughness:.8}),0,.2,0);
+add(tank,B(12.8,.5,8.8),mat(0xd8c9a0,{roughness:.95}),0,.65,0);
+var glass=add(tank,B(13,9,9),new THREE.MeshStandardMaterial({color:0xbfe9f5,transparent:true,opacity:.1,roughness:.1,side:THREE.DoubleSide,depthWrite:false}),0,4.9,0,true);
+glass.raycast=function(){};
+var edges=new THREE.LineSegments(new THREE.EdgesGeometry(B(13,9,9)),new THREE.LineBasicMaterial({color:0x6fb2c6}));edges.position.y=4.9;tank.add(edges);
+var water=add(tank,B(12.8,6.5,8.8),new THREE.MeshStandardMaterial({color:0x2fa7d6,transparent:true,opacity:.32,roughness:.2,depthWrite:false}),0,4.4,0,true);
+water.raycast=function(){};
+var rock=add(tank,new THREE.DodecahedronGeometry(1.0,0),mat(0x6d7a80,{roughness:.9}),-1.4,1.4,-2.8);rock.scale.set(1.3,.9,1);
+add(tank,new THREE.DodecahedronGeometry(.7,0),mat(0x58666d,{roughness:.9}),.2,1.2,-3.4);
+
+/* ---------- Probes ---------- */
+var temp=part('temp',-18.6,0,4.2);
+add(temp,C(.3,.3,4,14),mat(0xb9c0c6,{metalness:.85,roughness:.25}),0,4.6,0);
+add(temp,C(.12,.12,4.3,8),mat(0x15171a),0,8.8,0);
+add(temp,C(.38,.38,.35,14),mat(0x15171a),0,6.7,0);
+var ph=part('ph',-9.3,0,8);
+add(ph,C(.9,.9,7.4,20),new THREE.MeshStandardMaterial({color:0xcfeff6,transparent:true,opacity:.28,roughness:.1,depthWrite:false}),0,4.7,0,true);
+add(ph,B(.9,3,.5),mat(0x0f8f96,{roughness:.5}),0,3.1,0);
+add(ph,C(.95,.95,.5,20),mat(0x1b2227),0,8.55,0);
+var tempStart=V(-18.6,10.9,4.2),phStart=V(-9.3,9.0,8.0);
+
+/* ---------- Power supply ---------- */
+var psu=part('psu',7,0,9);
+add(psu,B(7,1.6,3.6),mat(0xdfe3e6,{roughness:.5}),0,.8,0);
+var psuTex=canvasTex(512,260);
+(function(){var g=psuTex.g;g.fillStyle='#e9edf0';g.fillRect(0,0,512,260);g.fillStyle='#14212a';
+ g.beginPath();g.moveTo(120,24);g.lineTo(62,140);g.lineTo(106,140);g.lineTo(88,236);g.lineTo(158,108);g.lineTo(112,108);g.closePath();g.fill();
+ g.font='700 64px '+MONO;g.fillText('5V 2A',200,120);g.font='500 24px '+MONO;g.fillText('POWER SUPPLY',204,172);psuTex.t.needsUpdate=true})();
+var psuTop=new THREE.Mesh(new THREE.PlaneGeometry(5.2,2.6),new THREE.MeshBasicMaterial({map:psuTex.t}));
+psuTop.rotation.x=-Math.PI/2;psuTop.position.set(.7,1.61,0);psu.add(psuTop);
+add(psu,C(.25,.25,.6,12),mat(0xd62828),-2.8,1.9,-.9);add(psu,C(.25,.25,.6,12),mat(0x1a1c1f),-2.8,1.9,.9);
+var psuA={p:V(4.2,2.25,8.1),g:V(4.2,2.25,9.9)};
+
+/* ---------- OLED ---------- */
+var oled=part('oled',5.2,0,-6.5);
+add(oled,B(3.2,.3,1.8),mat(0x2a3138),0,.15,0);
+var oledBoard=add(oled,B(3.0,2.9,.15),mat(0x182033,{roughness:.5}),0,2.5,0);oledBoard.rotation.x=-.35;
+var oledTex=canvasTex(256,128);
+var oledScr=new THREE.Mesh(new THREE.PlaneGeometry(2.4,1.2),new THREE.MeshBasicMaterial({map:oledTex.t}));
+oledScr.position.set(0,.25,.085);oledBoard.add(oledScr);
+add(oledBoard,B(1.8,.3,.3),mat(0x0d0f12),0,-1.45,0);
+var oledA={gnd:V(4.3,1.0,-6.0),vcc:V(4.9,1.0,-6.0),scl:V(5.5,1.0,-6.0),sda:V(6.1,1.0,-6.0)};
+
+/* ---------- Buzzer ---------- */
+var buz=part('buz',.3,0,-7.5);
+var buzBody=add(buz,C(1.2,1.2,1.1,28),mat(0x17191c,{roughness:.5}),0,.55,0);
+add(buz,C(.28,.28,.05,14),mat(0x050607),0,1.12,0);
+add(buz,C(.1,.1,.8,8),mat(0xb9c0c6,{metalness:.8}),-.5,.4,1.1);add(buz,C(.1,.1,.8,8),mat(0xb9c0c6,{metalness:.8}),.5,.4,1.1);
+var buzA={p:V(-.2,.9,-6.4),n:V(.8,.9,-6.4)};
+var rings=[];
+for(var ri=0;ri<3;ri++){var rg=new THREE.Mesh(new THREE.TorusGeometry(1,.035,6,40),new THREE.MeshBasicMaterial({color:0xff6b64,transparent:true,opacity:0}));rg.rotation.x=Math.PI/2;rg.position.set(.3,1.5,-7.5);rg.visible=false;scene.add(rg);rings.push(rg)}
+
+/* ---------- ESP8266 ---------- */
+var esp=part('esp',11.3,0,-.1);
+add(esp,B(5.8,.16,3.1),mat(0x16191f,{roughness:.5}),0,.7,0);
+add(esp,B(1.8,.22,1.6),mat(0xc3c9ce,{metalness:.85,roughness:.3}),.5,.9,0);
+add(esp,B(1.1,.06,1.6),mat(0xc9a24a,{metalness:.6,roughness:.4}),1.9,.82,0);
+add(esp,B(.8,.4,.9),mat(0xb9bec3,{metalness:.8,roughness:.3}),2.8,.88,0);
+add(esp,B(.35,.5,2.4),mat(0x0e0f12),-2.55,.98,0);
+var espLed=add(esp,new THREE.SphereGeometry(.12,10,10),new THREE.MeshBasicMaterial({color:0x4ab3ff}),-.8,.85,1.2,true);
+var espA={v33:V(8.75,1.3,-1.0),gnd:V(8.75,1.3,-.4),rx:V(8.75,1.3,.2),tx:V(8.75,1.3,.8)};
+
+/* ---------- Phone ---------- */
+var phone=part('phone',18.5,0,-.5);phone.rotation.y=.5;
+add(phone,B(3.6,7.4,.45),mat(0x15181c,{roughness:.35}),0,3.9,0);
+add(phone,B(2.2,.3,1.4),mat(0x2a3138),0,.15,-.3);
+var phoneTex=canvasTex(256,512);
+var phoneScr=new THREE.Mesh(new THREE.PlaneGeometry(3.3,6.8),new THREE.MeshBasicMaterial({map:phoneTex.t}));
+phoneScr.position.set(0,3.9,.24);phone.add(phoneScr);
+
+/* ---------- wires ---------- */
+var COL={vcc:0xd62828,gnd:0x1a1c20,sig:0xf2c200,com:0x2a6fdb,cab_t:0x24262b,cab_p:0x1aa6a6};
+var layers={};['vcc','gnd','sig','com','cab'].forEach(function(k){layers[k]=new THREE.Group();scene.add(layers[k])});
+function wire(layer,a,b,color,o){
+  o=o||{};var lift=o.lift==null?3:o.lift,r=o.r||.085;
+  var mid=a.clone().lerp(b,.5);mid.y=Math.max(a.y,b.y)+lift;mid.z+=o.off||0;mid.x+=o.offx||0;
+  var curve=new THREE.CatmullRomCurve3([a,a.clone().add(V(0,.8,0)),mid,b.clone().add(V(0,.8,0)),b]);
+  var m=new THREE.Mesh(new THREE.TubeGeometry(curve,56,r,6,false),mat(color,{roughness:.45}));m.castShadow=true;layers[layer].add(m);
+  [a,b].forEach(function(p){var s=new THREE.Mesh(new THREE.SphereGeometry(r*1.9,10,10),mat(color,{roughness:.4}));s.position.copy(p);layers[layer].add(s)});
+}
+// VCC
+wire('vcc',psuA.p,ap.v5,COL.vcc,{lift:2.2,off:1.4});
+wire('vcc',ap.v5,bbA.vcc,COL.vcc,{lift:3.2,off:.8});
+wire('vcc',ap.v5,oledA.vcc,COL.vcc,{lift:4.4,offx:.5});
+wire('vcc',ap.v33,espA.v33,COL.vcc,{lift:3.6,off:2.2});
+// GND
+wire('gnd',psuA.g,ap.g1,COL.gnd,{lift:2.0,off:1.8});
+wire('gnd',ap.g2,bbA.gnd,COL.gnd,{lift:3.0,off:1.2});
+wire('gnd',ap.g1,oledA.gnd,COL.gnd,{lift:4.0,offx:-.5});
+wire('gnd',ap.g2,buzA.n,COL.gnd,{lift:2.6,offx:.8});
+wire('gnd',ap.g1,espA.gnd,COL.gnd,{lift:3.2,off:2.6});
+// Signal
+wire('sig',ap.d2,bbA.t,COL.sig,{lift:2.4});
+wire('sig',ap.a0,bbA.ph,COL.sig,{lift:3.6,off:1.6});
+wire('sig',ap.d8,buzA.p,COL.sig,{lift:1.8});
+// Serial and I2C
+wire('com',ap.a4,oledA.sda,COL.com,{lift:5.0,offx:.8});
+wire('com',ap.a5,oledA.scl,COL.com,{lift:5.6,offx:1.0});
+wire('com',ap.d11,espA.rx,COL.com,{lift:5.2,off:-.6});
+wire('com',espA.tx,ap.d10,COL.com,{lift:6.0,off:-1.4});
+// Probe cables
+wire('cab',tempStart,bbA.t,COL.cab_t,{lift:2.2,off:1.0,r:.11});
+wire('cab',phStart,bbA.ph,COL.cab_p,{lift:3.0,off:2.2,r:.11});
+
+/* ---------- link ESP to phone ---------- */
+var link=new THREE.QuadraticBezierCurve3(V(14.2,1.3,-.1),V(15.8,4.2,.6),V(17.0,4.0,-.1));
+var linkLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(link.getPoints(30)),new THREE.LineDashedMaterial({color:0x4cc9c0,dashSize:.25,gapSize:.18}));
+linkLine.computeLineDistances();scene.add(linkLine);
+var packets=[];for(var pi=0;pi<4;pi++){var pk=new THREE.Mesh(new THREE.SphereGeometry(.17,10,10),new THREE.MeshBasicMaterial({color:0x4cc9c0}));scene.add(pk);packets.push(pk)}
+
+/* ---------- fish + bubbles ---------- */
+var fish=new THREE.Group();scene.add(fish);
+var fishMat=mat(0xff8a3d,{roughness:.5});
+var fb=add(fish,new THREE.SphereGeometry(.7,16,12),fishMat);fb.scale.set(1.5,.85,.5);
+var tailPivot=new THREE.Group();tailPivot.position.set(-.95,0,0);fish.add(tailPivot);
+var tail=add(tailPivot,new THREE.ConeGeometry(.55,.9,3),fishMat,-.35,0,0);tail.rotation.z=Math.PI/2;tail.scale.set(1,1,.3);
+add(fish,new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:0x111111}),.65,.15,.22,true);
+add(fish,new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:0x111111}),.65,.15,-.22,true);
+var fin=add(fish,new THREE.ConeGeometry(.3,.5,3),fishMat,0,.62,0);fin.scale.set(1,1,.25);
+var bubbles=[];
+for(var bi=0;bi<10;bi++){var bm=new THREE.Mesh(new THREE.SphereGeometry(.12+Math.random()*.08,8,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5}));bm.userData={ph:Math.random()*10,sp:.8+Math.random()*.8};scene.add(bm);bubbles.push(bm)}
+
+/* ---------- simulation state ---------- */
+var sim={t:26.0,ph:7.2},issues=[],alertOn=false,blink=false,soundOn=false;
+function readIssues(){var a=[];if(sim.t>28)a.push('Temperature high');if(sim.t<24)a.push('Temperature low');if(sim.ph<6.5)a.push('pH low');if(sim.ph>8)a.push('pH high');return a}
+function drawOLED(){
+  var g=oledTex.g,inv=alertOn&&blink;
+  g.fillStyle=inv?'#bfe6ff':'#000';g.fillRect(0,0,256,128);g.fillStyle=inv?'#000':'#bfe6ff';
+  g.font='600 28px '+MONO;g.textBaseline='alphabetic';
+  g.fillText('T  '+sim.t.toFixed(1)+' C',14,40);g.fillText('pH '+sim.ph.toFixed(1),14,80);
+  g.font='700 24px '+MONO;g.fillText(alertOn?'!! SOS !!':'ALL OK',14,116);
+  oledTex.t.needsUpdate=true;
+}
+function drawPhone(){
+  var g=phoneTex.g;g.fillStyle='#0d1a21';g.fillRect(0,0,256,512);
+  g.fillStyle='#e2eef2';g.font='600 22px '+MONO;g.textAlign='left';g.fillText('Fish Tank',20,44);
+  g.strokeStyle='#4cc9c0';g.lineWidth=7;g.lineCap='round';
+  [[16,0.8],[30,0.8],[44,0.8]].forEach(function(a){g.beginPath();g.arc(128,150,a[0]*1.6,-Math.PI*0.8,-Math.PI*0.2);g.stroke()});
+  g.fillStyle='#4cc9c0';g.beginPath();g.arc(128,150,6,0,6.283);g.fill();
+  function card(y,label,val,bad){g.fillStyle='#16252d';rr(g,18,y,220,84,12);g.fill();g.fillStyle='#8fa6b0';g.font='500 16px '+MONO;g.fillText(label,34,y+28);
+    g.fillStyle=bad?'#ff6b64':'#e2eef2';g.font='600 36px '+MONO;g.fillText(val,34,y+68)}
+  card(210,'TEMPERATURE',sim.t.toFixed(1)+' °C',sim.t>28||sim.t<24);card(310,'pH',sim.ph.toFixed(1),sim.ph<6.5||sim.ph>8);
+  g.fillStyle=alertOn?'#ff6b64':'#2b9a5a';rr(g,18,418,220,64,32);g.fill();
+  g.fillStyle=alertOn?'#2a0605':'#06210f';g.font='700 18px '+MONO;g.textAlign='center';
+  g.fillText(alertOn?'SOS: '+issues[0]:'All good',128,457);g.textAlign='left';
+  phoneTex.t.needsUpdate=true;
+}
+var fishRoll=0,fishY=3.6,fishSpeed=1;
+function refresh(){
+  issues=readIssues();alertOn=issues.length>0;
+  $('#ot').textContent=sim.t.toFixed(1)+' °C';$('#op').textContent=sim.ph.toFixed(1);
+  var chip=$('#chip');chip.classList.toggle('bad',alertOn);
+  $('#chipText').textContent=alertOn?'SOS: '+issues.join(' · '):'All readings in range';
+  drawOLED();drawPhone();
+}
+$('#rt').addEventListener('input',function(e){sim.t=parseFloat(e.target.value);refresh()});
+$('#rp').addEventListener('input',function(e){sim.ph=parseFloat(e.target.value);refresh()});
+function setSim(t,p){sim.t=t;sim.ph=p;$('#rt').value=t;$('#rp').value=p;refresh()}
+$('#bOk').addEventListener('click',function(){setSim(26,7.2)});
+$('#bSos').addEventListener('click',function(){setSim(31.5,5.8)});
+
+/* ---------- camera ---------- */
+var cam={th:.55,ph:1.0,r:40,target:V(0,2,1)},tween=null,spin=true;
+var VIEWS={overview:[0,2,1,40,.55,1.0],top:[-1,0,1,40,0,.22],tank:[-14,4,6,24,.6,1.15],elec:[2,1,-1,24,.3,.9]};
+function updateCam(){
+  var k=Math.max(1,1.6/camera.aspect),R=cam.r*k;
+  camera.position.set(cam.target.x+R*Math.sin(cam.ph)*Math.sin(cam.th),cam.target.y+R*Math.cos(cam.ph),cam.target.z+R*Math.sin(cam.ph)*Math.cos(cam.th));
+  camera.lookAt(cam.target);
+}
+function wrap(d){return((d+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI}
+function flyTo(x,y,z,r,th,ph){
+  tween={t0:performance.now(),dur:800,from:{x:cam.target.x,y:cam.target.y,z:cam.target.z,r:cam.r,th:cam.th,ph:cam.ph},to:{x:x,y:y,z:z,r:r,th:cam.th+wrap(th-cam.th),ph:ph}};
+}
+function stepTween(now){
+  if(!tween)return;var u=Math.min(1,(now-tween.t0)/tween.dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2,f=tween.from,t=tween.to;
+  cam.target.set(f.x+(t.x-f.x)*e,f.y+(t.y-f.y)*e,f.z+(t.z-f.z)*e);cam.r=f.r+(t.r-f.r)*e;cam.th=f.th+(t.th-f.th)*e;cam.ph=f.ph+(t.ph-f.ph)*e;
+  if(u>=1)tween=null;
+}
+function stopSpin(){if(spin){spin=false;$('#tSpin').setAttribute('aria-pressed','false')}}
+document.querySelectorAll('[data-view]').forEach(function(b){b.addEventListener('click',function(){var v=VIEWS[b.dataset.view];stopSpin();flyTo(v[0],v[1],v[2],v[3],v[4],v[5])})});
+
+/* ---------- pointer input ---------- */
+var ptrs=new Map(),moved=0,pinch0=0,r0=0,wasMulti=false;
+canvas.addEventListener('pointerdown',function(e){
+  try{canvas.setPointerCapture(e.pointerId)}catch(_){}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});tween=null;stopSpin();
+  if(ptrs.size===1){moved=0;wasMulti=false}
+  if(ptrs.size===2){var p=Array.from(ptrs.values());pinch0=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);r0=cam.r;wasMulti=true}
+});
+canvas.addEventListener('pointermove',function(e){
+  var p=ptrs.get(e.pointerId);if(!p)return;
+  if(ptrs.size===1){var dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);cam.th-=dx*.006;cam.ph=Math.max(.15,Math.min(1.5,cam.ph-dy*.006))}
+  p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===2){var q=Array.from(ptrs.values()),d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);if(pinch0>0)cam.r=Math.max(8,Math.min(90,r0*pinch0/d))}
+});
+function pointerEnd(e){
+  var had=ptrs.has(e.pointerId);ptrs.delete(e.pointerId);
+  if(had&&e.type==='pointerup'&&ptrs.size===0&&!wasMulti&&moved<6)pick(e.clientX,e.clientY);
+}
+canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',pointerEnd);
+canvas.addEventListener('wheel',function(e){e.preventDefault();tween=null;stopSpin();cam.r=Math.max(8,Math.min(90,cam.r*Math.exp(e.deltaY*.001)))},{passive:false});
+
+/* ---------- selection ---------- */
+var rc=new THREE.Raycaster(),selBox=null,selected=null;
+function partOf(o){while(o){if(o.userData&&o.userData.part)return o.userData.part;o=o.parent}return null}
+function pick(cx,cy){
+  var r=canvas.getBoundingClientRect(),ndc=new THREE.Vector2(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1);
+  rc.setFromCamera(ndc,camera);var hits=rc.intersectObjects(pickables,true);
+  for(var i=0;i<hits.length;i++){var id=partOf(hits[i].object);if(id){select(id,false);return}}
+}
+function select(id,fly){
+  selected=id;var P=PARTS.filter(function(p){return p.id===id})[0];if(!P)return;
+  if(selBox){scene.remove(selBox);selBox.geometry.dispose();selBox=null}
+  selBox=new THREE.BoxHelper(parts[id],0x4cc9c0);selBox.material.depthTest=false;selBox.renderOrder=10;scene.add(selBox);
+  var el=$('#info');el.innerHTML='';
+  var tg=document.createElement('span');tg.className='tag';tg.textContent=P.tag;
+  var h=document.createElement('h3');h.textContent=P.name;
+  var p=document.createElement('p');p.textContent=P.text;
+  var dl=document.createElement('dl');dl.className='pins';
+  P.pins.forEach(function(x){var dt=document.createElement('dt');dt.textContent=x[0];var dd=document.createElement('dd');dd.textContent=x[1];dl.appendChild(dt);dl.appendChild(dd)});
+  el.appendChild(tg);el.appendChild(h);el.appendChild(p);el.appendChild(dl);
+  document.querySelectorAll('#parts button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.id===id?'true':'false')});
+  document.querySelectorAll('.lab').forEach(function(l){l.classList.toggle('on',l.dataset.id===id)});
+  if(fly){stopSpin();flyTo(P.focus[0],P.focus[1],P.focus[2],P.focus[3],cam.th,Math.min(cam.ph,1.1))}
+}
+var partsEl=$('#parts');
+PARTS.forEach(function(P){var b=document.createElement('button');b.dataset.id=P.id;b.textContent=P.short;b.setAttribute('aria-pressed','false');b.addEventListener('click',function(){select(P.id,true)});partsEl.appendChild(b)});
+
+/* ---------- labels ---------- */
+var LABPOS={tank:V(-14,10.4,10.6),temp:V(-18.6,11.6,4.2),ph:V(-9.3,9.9,8),bb:V(-8,1.6,-7.9),ard:V(0,1.9,3.6),oled:V(5.2,4.6,-6.5),buz:V(.3,2.0,-8.9),esp:V(11.3,1.9,1.9),phone:V(18.5,8.4,-.5),psu:V(7,2.5,10.9)};
+var labs=PARTS.map(function(P){var d=document.createElement('button');d.className='lab';d.dataset.id=P.id;d.textContent=P.short;d.addEventListener('click',function(){select(P.id,true)});labelsEl.appendChild(d);return{el:d,pos:LABPOS[P.id]}});
+var labelsOn=true;
+$('#tLabels').addEventListener('click',function(e){labelsOn=!labelsOn;e.currentTarget.setAttribute('aria-pressed',String(labelsOn));labelsEl.style.display=labelsOn?'':'none'});
+$('#tSpin').addEventListener('click',function(e){spin=!spin;tween=null;e.currentTarget.setAttribute('aria-pressed',String(spin))});
+$('#tSound').addEventListener('click',function(e){soundOn=!soundOn;e.currentTarget.setAttribute('aria-pressed',String(soundOn));if(soundOn)beep()});
+document.querySelectorAll('[data-layer]').forEach(function(b){b.addEventListener('click',function(){var on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));layers[b.dataset.layer].visible=on})});
+var actx=null;
+function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=880;g.gain.value=.04;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.12)}catch(_){}}
+
+/* ---------- resize ---------- */
+function resize(){var w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage);resize();
+
+/* ---------- loop ---------- */
+var last=performance.now(),tmp=V(0,0,0),reduce=false;
+try{reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(_){}
+if(reduce){spin=false;$('#tSpin').setAttribute('aria-pressed','false')}
+function frame(now){
+  var dt=Math.min(.05,(now-last)/1000);last=now;var T=now/1000;
+  stepTween(now);if(spin&&!tween)cam.th+=dt*.09;updateCam();
+  var nb=alertOn&&(Math.floor(T*2)%2===0);
+  if(nb!==blink){blink=nb;if(alertOn){drawOLED();if(blink&&soundOn)beep()}else drawOLED()}
+  // fish
+  var tgtRoll=alertOn?.75:0,tgtY=alertOn?6.0:3.6,tgtSp=alertOn?.45:1;
+  fishRoll+=(tgtRoll-fishRoll)*Math.min(1,dt*2);fishY+=(tgtY-fishY)*Math.min(1,dt*1.5);fishSpeed+=(tgtSp-fishSpeed)*Math.min(1,dt*2);
+  fish.userData.a=(fish.userData.a||0)+dt*.55*fishSpeed;var a=fish.userData.a;
+  fish.position.set(-14+2.5*Math.cos(a),fishY+Math.sin(a*2)*.25,6+2.2*Math.sin(a));
+  fish.rotation.set(fishRoll,Math.atan2(-Math.cos(a),-Math.sin(a)),0,'YXZ');
+  tailPivot.rotation.y=Math.sin(T*(alertOn?5:9))*.5;
+  fishMat.color.setHex(alertOn?0xd9b9a6:0xff8a3d);
+  bubbles.forEach(function(b){var u=((T*b.userData.sp*.35+b.userData.ph)%1);b.position.set(-18.4+Math.sin(T+b.userData.ph)*.2,.9+u*6.4,9.4+Math.cos(T*.7+b.userData.ph)*.2);b.material.opacity=.55*(1-u*.6)});
+  // link packets + LED
+  var spd=alertOn?.9:.35;packets.forEach(function(p,i){link.getPoint(((T*spd+i/packets.length)%1),tmp);p.position.copy(tmp)});
+  espLed.material.color.setHex((Math.floor(T*(alertOn?6:2))%2)?0x4ab3ff:0x15324d);
+  // buzzer
+  buzBody.position.x=alertOn&&nb?(Math.random()-.5)*.06:0;
+  rings.forEach(function(r,i){r.visible=alertOn;if(alertOn){var u=((T*1.1+i/3)%1);r.scale.setScalar(1+u*2.2);r.material.opacity=.7*(1-u)}});
+  if(selBox)selBox.update();
+  renderer.render(scene,camera);
+  // labels
+  if(labelsOn){var w=stage.clientWidth,h=stage.clientHeight;labs.forEach(function(L){tmp.copy(L.pos).project(camera);
+    if(tmp.z>1||tmp.z<-1){L.el.style.display='none'}else{L.el.style.display='';L.el.style.transform='translate('+((tmp.x*.5+.5)*w).toFixed(1)+'px,'+((-tmp.y*.5+.5)*h).toFixed(1)+'px) translate(-50%,-100%)'}})}
+  requestAnimationFrame(frame);
+}
+refresh();select('ard',false);updateCam();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
